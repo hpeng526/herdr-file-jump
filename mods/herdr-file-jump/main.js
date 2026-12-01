@@ -3,7 +3,7 @@
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, Editor, EditorState } from "gpui-base";
 import { spaces, panes, focused, exec, readTextFile, watchFolder, theme, settings, window, checking, shared, setShared } from "herdr";
-import { REQUEST, REQUEST_TTL, selectionAt } from "./paths.js";
+import { REQUEST, REQUEST_TTL, recoverWrappedSandbox, selectionAt } from "./paths.js";
 
 // The panels share data in one VM, but their host tasks belong to separate copies.
 const scans = globalThis[Symbol.for("herdr.repoStatus.v2")] ??= new Map();
@@ -58,6 +58,14 @@ function location() {
 const key = () => JSON.stringify(location());
 const LANG = { ts: "js", tsx: "js", mts: "js", cts: "js", jsx: "js", mjs: "js", toml: "yaml", jsonc: "json", svelte: "html", vue: "html" };
 const PER_FOLDER = 500, TOTAL = 5000;
+
+async function recoverTarget(target) {
+  try {
+    const result = await exec("hc", ["read", "--json", "--lines", "120", "--", target.repairTerminal], { timeout: 3000 });
+    if (result.code === 0) return recoverWrappedSandbox(JSON.parse(result.stdout).text, target.path);
+  } catch { /* A failed lookup should keep the original missing-file message. */ }
+  return null;
+}
 
 async function directory(path, on) {
   const windowsDirectory = async () => {
@@ -239,10 +247,13 @@ export default class Files extends View {
     this.lastRequest = request.id;
     setShared(REQUEST, null);
     if (Date.now() - request.time > REQUEST_TTL) return;
+    this.show(this.linkLabel(request), cx, request);
+  }
+
+  linkLabel(target) {
     const root = this.root?.replace(/\/+$/, "");
-    const label = this.on === request.on && root && request.path.startsWith(root + "/")
-      ? request.path.slice(root.length + 1) : request.path;
-    this.show(label, cx, request);
+    return this.on === target.on && root && target.path.startsWith(root + "/")
+      ? target.path.slice(root.length + 1) : target.path;
   }
 
   show(path, cx, target = null) {
@@ -254,8 +265,20 @@ export default class Files extends View {
     const current = () => read === this.fileRead && this.current(context);
     cx.spawn(async cx => {
       try {
-        const text = await readTextFile(target?.path ?? `${root}/${path}`, { on });
+        let text = await readTextFile(target?.path ?? `${root}/${path}`, { on });
         if (!current()) return;
+        if (text === null && target?.repairTerminal) {
+          const recovered = await recoverTarget(target);
+          if (!current()) return;
+          if (recovered) {
+            text = await readTextFile(recovered.path, { on }).catch(() => null);
+            if (!current()) return;
+            if (text !== null) {
+              target = this.fileTarget = { ...target, ...recovered, repairTerminal: null };
+              path = this.file = this.linkLabel(target);
+            }
+          }
+        }
         if (text === null) { this.fileError = "This file is no longer available"; return; }
         if (text.includes("\0")) { this.fileError = "Binary file · no text preview"; return; }
         const t = theme(), ext = path.includes(".") ? path.split(".").pop() : "txt";

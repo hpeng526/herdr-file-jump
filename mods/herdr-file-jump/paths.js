@@ -39,6 +39,22 @@ export function parseLink(link, machine) {
   return validPath(path) ? { path, line, column: line ? column : null } : null;
 }
 
+export function recoverWrappedSandbox(text, fragment) {
+  if (typeof text !== "string" || !validPath(fragment) || !fragment.startsWith("/")) return null;
+  // Herdr may report only the first part of a remote Markdown destination.
+  // Require both link delimiters and a wrap, rather than joining arbitrary output.
+  const wrapped = /\]\([ \t]*(sandbox:\/[^\s()]+(?:\r?\n[ \t]*[^\s()]+){1,4})\)/gi;
+  let found = null;
+  for (const [, raw] of text.matchAll(wrapped)) {
+    const uri = raw.replace(/\r?\n[ \t]*/g, "");
+    const target = parseLink({ kind: "url", raw: uri });
+    if (!target || target.path === fragment || !target.path.startsWith(fragment)) continue;
+    if (found && (found.path !== target.path || found.line !== target.line)) return null;
+    found = target;
+  }
+  return found;
+}
+
 export function absolutePath(path, cwd, home) {
   if (!validPath(path)) return null;
   if (path.startsWith("/")) return path;

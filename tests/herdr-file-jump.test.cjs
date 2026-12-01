@@ -11,7 +11,7 @@ const layoutName = "main-file-jump";
 const space = { id: "devbox/work", machine: remote, active: true, folder: root };
 const link = (raw, line, column) => ({ kind: "file", raw, line, column, path: null });
 const urlLink = (raw) => ({ kind: "url", raw, url: raw });
-const source = { machine: remote, cwd: root, space: space.id };
+const source = { terminal: `${remote}/t1`, machine: remote, cwd: root, space: space.id };
 
 async function harness() {
   const context = vm.createContext({});
@@ -20,6 +20,7 @@ async function harness() {
   const calls = { commands: [], reads: [], exec: [], editors: [] };
   let activeSpace = space;
   let contents = async () => "line one\nline two\nline three\n";
+  let terminalRead = async () => ({ code: 0, stdout: '{"text":""}' });
   let currentLayout = JSON.parse(fs.readFileSync(path.join(mod, "../../examples/main-file-jump.json"), "utf8"));
   const helpers = {
     "herdr": {
@@ -28,6 +29,7 @@ async function harness() {
       focused: () => null,
       exec: async (program, args, options) => {
         calls.exec.push({ program, args: [...args], options: { ...options } });
+        if (program === "hc") return terminalRead();
         return { code: 0, stdout: "/home/dev\n" };
       },
       readTextFile: (file, { on }) => {
@@ -101,6 +103,7 @@ async function harness() {
     setActiveSpace(next) { activeSpace = next; },
     setLayout(next) { currentLayout = next; },
     setContents(next) { contents = next; },
+    setTerminalRead(next) { terminalRead = next; },
   };
 }
 
@@ -166,6 +169,60 @@ test("opens sandbox links as absolute paths on the source machine", async () => 
   await Promise.all(tasks);
   assert.deepEqual(calls.reads, [{ file, on: remote }]);
   assert.deepEqual(calls.exec, []);
+});
+
+test("recovers a wrapped sandbox destination after a native truncated-path click", async () => {
+  const { handleLink, view, cx, calls, tasks, setContents, setTerminalRead } = await harness();
+  const fragment = "/tmp/boe-durable-env-delete.pHCF9W/cleanup-";
+  const file = fragment + "summary.md";
+  // The core snapshot can wrap at a different column than the terminal view.
+  setTerminalRead(async () => ({ code: 0, stdout: JSON.stringify({ text:
+    "[cleanup-summary.md](sandbox:/tmp/boe-\r\n  durable-env-delete.pHCF9W/cleanup-\r\n  summary.md#L2)" }) }));
+  setContents(async (path) => path === file ? "line one\nline two\n" : null);
+  assert.equal(await handleLink({ link: link(fragment), source }), "handled");
+  view.openRequestedFile(cx);
+  await Promise.all(tasks);
+  assert.deepEqual(calls.reads, [{ file: fragment, on: remote }, { file, on: remote }]);
+  assert.deepEqual(calls.exec, [
+    { program: "hc", args: ["read", "--json", "--lines", "120", "--", source.terminal], options: { timeout: 3000 } },
+  ]);
+  assert.equal(view.file, file);
+  assert.equal(view.fileTarget.path, file);
+  assert.equal(view.code.options.value, "line one\nline two\n");
+  assert.deepEqual(view.code.selection, { start: 9, end: 17 });
+});
+
+test("does not repair ambiguous or unrelated terminal text", async () => {
+  const { handleLink, view, cx, tasks, calls, paths, setContents, setTerminalRead } = await harness();
+  const fragment = "/tmp/report-";
+  assert.equal(paths.recoverWrappedSandbox("sandbox:/tmp/report-\none.md", fragment), null);
+  assert.equal(paths.recoverWrappedSandbox("[file](sandbox:/tmp/report-one.md)", fragment), null);
+  const text = "[one](sandbox:/tmp/report-\none.md)\n[two](sandbox:/tmp/report-\ntwo.md)";
+  setTerminalRead(async () => ({ code: 0, stdout: JSON.stringify({ text }) }));
+  setContents(async () => null);
+  await handleLink({ link: link(fragment), source });
+  view.openRequestedFile(cx);
+  await Promise.all(tasks);
+  assert.deepEqual(calls.reads, [{ file: fragment, on: remote }]);
+  assert.equal(view.fileError, "This file is no longer available");
+});
+
+test("does not reopen a recovered link after the user changes previews", async () => {
+  const { handleLink, view, cx, tasks, calls, setContents, setTerminalRead } = await harness();
+  let resolve, started;
+  const pending = new Promise(r => { resolve = r; });
+  const readingTerminal = new Promise(r => { started = r; });
+  setTerminalRead(() => { started(); return pending; });
+  setContents(async (path) => path.endsWith("new.txt") ? "latest" : null);
+  await handleLink({ link: link("/tmp/report-"), source });
+  view.openRequestedFile(cx);
+  await readingTerminal;
+  view.show("new.txt", cx);
+  resolve({ code: 0, stdout: JSON.stringify({ text: "[file](sandbox:/tmp/report-\none.md)" }) });
+  await Promise.all(tasks);
+  assert.deepEqual(calls.reads, [{ file: "/tmp/report-", on: remote }, { file: root + "/new.txt", on: remote }]);
+  assert.equal(view.file, "new.txt");
+  assert.equal(view.code.options.value, "latest");
 });
 
 test("uses the source machine even if it differs from the panel's active space", async () => {

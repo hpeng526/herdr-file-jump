@@ -27,8 +27,11 @@ export async function handleLink({ link, source }) {
   const path = absolutePath(target.path, source.cwd, home);
   if (!path || shared("layout") !== here || spaces().find(s => s.active)?.id !== space) return "pass";
   const time = Date.now();
+  // The native scanner can hand a truncated sandbox URI to us as a plain path.
+  const repairTerminal = link.kind === "file" && link.raw.startsWith("/") && !target.line &&
+    source.terminal?.startsWith(on + "/") ? source.terminal : null;
   run("layout.select", { stack: "panel-body", child: "files" });
   run("layout.show", { id: "panel" });
-  setShared(REQUEST, { id: Math.random().toString(36).slice(2), time, layout: here, space, path, on, line: target.line, column: target.column });
+  setShared(REQUEST, { id: Math.random().toString(36).slice(2), time, layout: here, space, path, on, line: target.line, column: target.column, repairTerminal });
   return "handled";
 }
