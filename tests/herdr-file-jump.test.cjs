@@ -10,6 +10,7 @@ const root = "/home/dev/project";
 const layoutName = "main-file-jump";
 const space = { id: "devbox/work", machine: remote, active: true, folder: root };
 const link = (raw, line, column) => ({ kind: "file", raw, line, column, path: null });
+const urlLink = (raw) => ({ kind: "url", raw, url: raw });
 const source = { machine: remote, cwd: root, space: space.id };
 
 async function harness() {
@@ -142,6 +143,28 @@ test("opens the Files panel and previews the actual remote file with a selection
   assert.equal(view.root, root);
   assert.equal(view.code.options.readonly, true);
   assert.deepEqual(view.code.selection, { start: 11, end: 11 });
+  assert.deepEqual(calls.exec, []);
+});
+
+test("opens sandbox links as absolute paths on the source machine", async () => {
+  const { handleLink, view, cx, paths, calls, tasks } = await harness();
+  const file = "/tmp/boe-durable-env-delete.pHCF9W/cleanup-summary.md";
+  const uri = "sandbox:" + file;
+  for (const input of [link(uri), urlLink(uri)]) {
+    assert.deepEqual({ ...paths.parseLink(input, remote) }, { path: file, line: null, column: null });
+  }
+  assert.deepEqual({ ...paths.parseLink(urlLink("sandbox:/tmp/has%20spaces.md#L2-L3"), remote) },
+    { path: "/tmp/has spaces.md", line: 2, column: null });
+  assert.deepEqual({ ...paths.parseLink(link(uri + ":2:3", 2, 3), remote) },
+    { path: file, line: 2, column: 3 });
+  for (const raw of ["sandbox:relative.md", "sandbox://host/file.md", "sandbox:/%2Fhost/file.md", "sandbox:/tmp/a%00.md", "sandbox:/tmp/a%GG.md"]) {
+    assert.equal(await handleLink({ link: urlLink(raw), source }), "pass", raw);
+  }
+  assert.equal(await handleLink({ link: urlLink(uri), source: { ...source, machine: null } }), "pass");
+  assert.equal(await handleLink({ link: urlLink(uri), source }), "handled");
+  view.openRequestedFile(cx);
+  await Promise.all(tasks);
+  assert.deepEqual(calls.reads, [{ file, on: remote }]);
   assert.deepEqual(calls.exec, []);
 });
 

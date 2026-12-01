@@ -23,9 +23,10 @@ number scrolls the preview to that line. The terminal stays focused.
 - Cmd-click (Ctrl-click on Linux or Windows) handles a file link that
   Herdr already recognizes in a remote terminal. The panel opens even
   if hidden or showing Changes. The clicked terminal keeps focus.
-- Absolute paths use the source machine. Relative paths use that
-  terminal's working directory, even in a different split. `~/` means
-  the source machine's home directory. Local links behave as before.
+- Absolute paths, including `sandbox:/` links, use the source machine.
+  Relative paths use that terminal's working directory, even in a
+  different split. `~/` means the source machine's home directory.
+  Local links behave as before.
 - For a `:line`, `:line:column`, or supported line range, the editor
   scrolls to the first corresponding line. A `file://` link can carry
   a `#L` anchor. The back arrow restores the original tree and its
@@ -35,7 +36,7 @@ number scrolls the preview to that line. The terminal stays focused.
 
 - `mods/herdr-file-jump/` contains the manifest, `main.js`, `link.js`,
   `paths.js`, and four file-tree icons. The manifest uses
-  `place: "none"` and a file link rule. No keys are added.
+  `place: "none"` with file and `sandbox:/` URL rules. No keys are added.
 - `main.js` is based on the stock Files panel in Herdr App 0.1.18.
   It uses `gpui-kit` and `gpui-base` and opens the target in an
   `EditorState` configured as read-only.
@@ -69,5 +70,7 @@ number scrolls the preview to that line. The terminal stays focused.
 - `herdr-app check mods/herdr-file-jump` and the repository tests pass.
 - With Files closed, modified-clicking a remote `path:line` reveals
   Files, displays the right machine's file, and scrolls to the line.
+- A remote `sandbox:/tmp/report.md` link opens `/tmp/report.md` on that
+  terminal's machine, if the file exists there.
 - Opening a second link replaces the preview. Back returns to the
   prior tree. Local terminal links still use Herdr's original behavior.

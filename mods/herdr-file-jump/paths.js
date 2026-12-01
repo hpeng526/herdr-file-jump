@@ -7,7 +7,9 @@ const number = (n) => Number.isSafeInteger(n) && n > 0 && n <= 0xffffffff ? n : 
 const lineAnchor = /^L([1-9]\d*)(?:-L?[1-9]\d*)?$/;
 
 export function parseLink(link, machine) {
-  if (link?.kind !== "file" || !validPath(link.raw)) return null;
+  if (!validPath(link?.raw)) return null;
+  const sandbox = /^sandbox:/i.test(link.raw);
+  if (link.kind !== "file" && !(sandbox && link.kind === "url")) return null;
   let path = link.raw, line = number(link.line), column = number(link.column);
   if (/^file:/i.test(path)) {
     const uri = /^file:\/\/([^/]*)(\/[^?#]*)(?:\?[^#]*)?(?:#(.*))?$/i.exec(path)
@@ -22,6 +24,17 @@ export function parseLink(link, machine) {
     const match = /(?:#L(\d+)(?:-L?\d+)?|:(\d+)-L?\d+|:(\d+)(?::(\d+))?)\.?$/.exec(path);
     if (match && Number(match[1] ?? match[2] ?? match[3]) === line &&
         (match[4] === undefined ? !column : Number(match[4]) === column)) path = path.slice(0, match.index);
+  }
+  if (sandbox) {
+    const uri = /^sandbox:(\/(?!\/)[^?#]+)(?:\?[^#]*)?(?:#(.*))?$/i.exec(path);
+    if (!uri) return null;
+    try { path = decodeURIComponent(uri[1]); } catch { return null; }
+    if (path.startsWith("//")) return null;
+    const anchor = uri[2]?.match(lineAnchor);
+    if (anchor) {
+      line = number(Number(anchor[1]));
+      column = null;
+    }
   }
   return validPath(path) ? { path, line, column: line ? column : null } : null;
 }

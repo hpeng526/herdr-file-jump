@@ -49,11 +49,11 @@ tree. When using the example layout, switch back with
 `herdr-app do layout.switch --name main`.
 
 The mod handles recognized absolute and relative POSIX paths, including
-`src/main.rs:42`, and recognized `file://` links. Relative paths are
-resolved from the clicked terminal's working directory. Local links
-retain Herdr's default behavior. It cannot make bare filenames that
-Herdr does not recognize clickable, and it does not preview binary
-files.
+`src/main.rs:42`, `file://` links, and `sandbox:/tmp/report.md` links.
+A `sandbox:/` link refers to an absolute path on the terminal's machine.
+Relative paths are resolved from the clicked terminal's working directory.
+Local links retain Herdr's default behavior. It cannot make bare filenames
+that Herdr does not recognize clickable, and it does not preview binary files.
 
 It reads files via the connected Herdr Core and retains the built-in
 Files panel's `sh` or PowerShell directory listing and Git reads. A
