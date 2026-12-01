@@ -41,9 +41,9 @@ export function parseLink(link, machine) {
 
 export function recoverWrappedSandbox(text, fragment) {
   if (typeof text !== "string" || !validPath(fragment) || !fragment.startsWith("/")) return null;
-  // Herdr may report only the first part of a remote Markdown destination.
-  // Require both link delimiters and a wrap, rather than joining arbitrary output.
-  const wrapped = /\]\([ \t]*(sandbox:\/[^\s()]+(?:\r?\n[ \t]*[^\s()]+){1,4})\)/gi;
+  // Terminals can render Markdown links as a label followed by a parenthesized URI.
+  // Require both parentheses and a wrap, rather than joining arbitrary output.
+  const wrapped = /\([ \t]*(sandbox:\/[^\s()]+(?:\r?\n[ \t]*[^\s()]+){1,4})\)/gi;
   let found = null;
   for (const [, raw] of text.matchAll(wrapped)) {
     const uri = raw.replace(/\r?\n[ \t]*/g, "");

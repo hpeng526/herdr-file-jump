@@ -151,7 +151,7 @@ test("opens the Files panel and previews the actual remote file with a selection
 
 test("opens sandbox links as absolute paths on the source machine", async () => {
   const { handleLink, view, cx, paths, calls, tasks } = await harness();
-  const file = "/tmp/boe-durable-env-delete.pHCF9W/cleanup-summary.md";
+  const file = "/tmp/example-job.A1b2C3/report-summary.md";
   const uri = "sandbox:" + file;
   for (const input of [link(uri), urlLink(uri)]) {
     assert.deepEqual({ ...paths.parseLink(input, remote) }, { path: file, line: null, column: null });
@@ -173,11 +173,11 @@ test("opens sandbox links as absolute paths on the source machine", async () => 
 
 test("recovers a wrapped sandbox destination after a native truncated-path click", async () => {
   const { handleLink, view, cx, calls, tasks, setContents, setTerminalRead } = await harness();
-  const fragment = "/tmp/boe-durable-env-delete.pHCF9W/cleanup-";
+  const fragment = "/tmp/example-job.A1b2C3/report-";
   const file = fragment + "summary.md";
   // The core snapshot can wrap at a different column than the terminal view.
   setTerminalRead(async () => ({ code: 0, stdout: JSON.stringify({ text:
-    "[cleanup-summary.md](sandbox:/tmp/boe-\r\n  durable-env-delete.pHCF9W/cleanup-\r\n  summary.md#L2)" }) }));
+    "[report-summary.md](sandbox:/tmp/example-\r\n  job.A1b2C3/report-\r\n  summary.md#L2)" }) }));
   setContents(async (path) => path === file ? "line one\nline two\n" : null);
   assert.equal(await handleLink({ link: link(fragment), source }), "handled");
   view.openRequestedFile(cx);
@@ -205,6 +205,21 @@ test("does not repair ambiguous or unrelated terminal text", async () => {
   await Promise.all(tasks);
   assert.deepEqual(calls.reads, [{ file: fragment, on: remote }]);
   assert.equal(view.fileError, "This file is no longer available");
+});
+
+test("recovers the parenthesized link shown by a terminal without Markdown brackets", async () => {
+  const { handleLink, view, cx, tasks, calls, setContents, setTerminalRead } = await harness();
+  const fragment = "/tmp/example-job.A1b2C3/report-";
+  const file = fragment + "summary.md";
+  setTerminalRead(async () => ({ code: 0, stdout: JSON.stringify({ text:
+    `查看测试报告\n  (sandbox:${fragment}\n  summary.md)` }) }));
+  setContents(async (fileName) => fileName === file ? "# Example report\n" : null);
+  await handleLink({ link: link(fragment), source });
+  view.openRequestedFile(cx);
+  await Promise.all(tasks);
+  assert.deepEqual(calls.reads, [{ file: fragment, on: remote }, { file, on: remote }]);
+  assert.equal(view.file, file);
+  assert.equal(view.code.options.value, "# Example report\n");
 });
 
 test("does not reopen a recovered link after the user changes previews", async () => {

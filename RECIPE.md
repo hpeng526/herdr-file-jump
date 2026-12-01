@@ -62,8 +62,8 @@ number scrolls the preview to that line. The terminal stays focused.
 - The handler reads remote files outside the mod directory via Herdr
   Core. It does not write to those files or call external services.
   If a plain absolute link is not found, it uses `hc read` on the
-  clicked terminal only to recover a unique wrapped Markdown `sandbox:/`
-  destination from recent output.
+  clicked terminal only to recover a unique wrapped `sandbox:/`
+  destination in parentheses from recent output.
   Bare filenames that Herdr does not detect, Windows-style source
   paths, and binary previews are not supported. The inherited preview
   displays at most 400,000 characters.
@@ -75,7 +75,7 @@ number scrolls the preview to that line. The terminal stays focused.
   Files, displays the right machine's file, and scrolls to the line.
 - A remote `sandbox:/tmp/report.md` link opens `/tmp/report.md` on that
   terminal's machine, if the file exists there.
-- If terminal output wraps `[report](sandbox:/tmp/report-` onto a new
+- If terminal output wraps `report (sandbox:/tmp/report-` onto a new
   line ending in `summary.md)`, clicking `/tmp/report-` opens the full
   `/tmp/report-summary.md` when the destination is unambiguous.
 - Opening a second link replaces the preview. Back returns to the

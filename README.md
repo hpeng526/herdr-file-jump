@@ -51,9 +51,10 @@ tree. When using the example layout, switch back with
 The mod handles recognized absolute and relative POSIX paths, including
 `src/main.rs:42`, `file://` links, and `sandbox:/tmp/report.md` links.
 A `sandbox:/` link refers to an absolute path on the terminal's machine.
-If Herdr cuts off a wrapped Markdown `sandbox:/` link, click the visible
-path portion. The mod retries with the full destination when it finds
-one unambiguous match in the source terminal's recent output.
+If Herdr cuts off a wrapped `sandbox:/` link in parentheses, including a
+rendered Markdown link, click the visible path portion. The mod retries
+with the full destination when it finds one unambiguous match in the
+source terminal's recent output.
 Relative paths are resolved from the clicked terminal's working directory.
 Local links retain Herdr's default behavior. It cannot make bare filenames
 that Herdr does not recognize clickable, and it does not preview binary files.
