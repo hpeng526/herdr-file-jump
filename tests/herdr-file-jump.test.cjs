@@ -13,6 +13,21 @@ const link = (raw, line, column) => ({ kind: "file", raw, line, column, path: nu
 const urlLink = (raw) => ({ kind: "url", raw, url: raw });
 const source = { terminal: `${remote}/t1`, machine: remote, cwd: root, space: space.id };
 
+function element() {
+  const styles = new Map();
+  const children = [];
+  const el = new Proxy({ styles, nodes: children }, {
+    get(target, prop) {
+      if (prop in target) return target[prop];
+      if (prop === "when") return (condition, apply) => condition ? apply(el) : el;
+      if (prop === "child") return child => { children.push(child); return el; };
+      if (prop === "children") return nodes => { children.push(...nodes); return el; };
+      return (...args) => { styles.set(prop, args); return el; };
+    },
+  });
+  return el;
+}
+
 async function harness() {
   const context = vm.createContext({});
   const modules = new Map();
@@ -22,6 +37,13 @@ async function harness() {
   let contents = async () => "line one\nline two\nline three\n";
   let terminalRead = async () => ({ code: 0, stdout: '{"text":""}' });
   let currentLayout = JSON.parse(fs.readFileSync(path.join(mod, "../../examples/main-file-jump.json"), "utf8"));
+  function findBlock(id, node = currentLayout) {
+    if (node.id === id) return node;
+    for (const child of node.children ?? []) {
+      const found = findBlock(id, child);
+      if (found) return found;
+    }
+  }
   const helpers = {
     "herdr": {
       spaces: () => [activeSpace],
@@ -38,22 +60,23 @@ async function harness() {
       },
       watchFolder: () => { throw new Error("check must not start a watch"); },
       checking: () => true,
-      theme: () => ({}),
+      theme: () => ({ border: "border", background: "background" }),
       settings: () => ({}),
       window: () => null,
       layout: () => currentLayout,
+      props: () => findBlock("files")?.content?.props,
       shared: (name) => sharedState.get(name),
       setShared: (name, value) => { sharedState.set(name, value); },
       run: (command, args) => calls.commands.push([command, { ...args }]),
     },
     "gpui-kit": {
       View: class {},
-      div: () => {},
-      svg: () => {},
+      div: element,
+      svg: element,
     },
     "gpui-base": {
-      h_flex: () => {},
-      v_flex: () => {},
+      h_flex: element,
+      v_flex: element,
       Editor: {},
       EditorState: { new(options) {
         const editor = {
@@ -99,13 +122,39 @@ async function harness() {
   view.on = remote;
   view.context = { space: space.id, key: JSON.stringify({ cwd: root, on: remote, space: space.id }) };
   return {
-    paths, handleLink, view, cx, calls, tasks, sharedState,
+    paths, handleLink, view, cx, calls, tasks, sharedState, findBlock,
+    getLayout() { return currentLayout; },
     setActiveSpace(next) { activeSpace = next; },
     setLayout(next) { currentLayout = next; },
     setContents(next) { contents = next; },
     setTerminalRead(next) { terminalRead = next; },
   };
 }
+
+test("the new main example keeps the sheet layout and configures borderless Files", async () => {
+  const { getLayout, findBlock, view, cx } = await harness();
+  assert.equal(findBlock("tabs").content.mod, "sheet-tabs");
+  assert.ok(getLayout().link_handlers.includes("herdr-file-jump"));
+  assert.deepEqual(findBlock("files").content, { mod: "herdr-file-jump", props: { bare: true } });
+  assert.equal(findBlock("changes").content.props.bare, true);
+  const panel = view.render(cx);
+  assert.deepEqual(panel.nodes[0].styles.get("h"), [32]);
+  assert.equal(panel.nodes[0].styles.has("border_b"), false);
+  for (const decoration of ["bg", "rounded", "border_1"]) {
+    assert.equal(panel.styles.has(decoration), false, decoration);
+  }
+});
+
+test("existing layouts without bare props retain the original Files card", async () => {
+  const { findBlock, view, cx } = await harness();
+  delete findBlock("files").content.props;
+  const panel = view.render(cx);
+  assert.deepEqual(panel.styles.get("rounded"), [10]);
+  assert.deepEqual(panel.styles.get("bg"), ["background"]);
+  assert.equal(panel.styles.has("border_1"), true);
+  assert.deepEqual(panel.nodes[0].styles.get("h"), [42]);
+  assert.deepEqual(panel.nodes[0].styles.get("border_b"), [1]);
+});
 
 test("decodes remote file links and keeps filesystem semantics", async () => {
   const { paths } = await harness();

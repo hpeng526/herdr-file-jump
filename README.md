@@ -16,17 +16,19 @@ Paste this into a coding agent on the machine running Herdr Desktop:
 
 The agent should follow [RECIPE.md](RECIPE.md) to wire the mod into a
 personal layout without editing the shipped layout. This mod is for
-Herdr Desktop (built on 0.1.18), not the Android or iOS client.
+Herdr Desktop, not the Android or iOS client.
 
 ### Install by hand
 
 Copy `mods/herdr-file-jump/` into Herdr's mods directory. In a personal
 layout with the standard right-hand Files stack, set the `files` block's
 `content.mod` to `herdr-file-jump` and add `herdr-file-jump` to the root
-`link_handlers` list, keeping existing handlers.
+`link_handlers` list, keeping existing handlers and block props.
+The newer main layout sets `props.bare` to `true` for a borderless Files
+panel. Without that prop, the original card style still works.
 
-For a fresh setup based on Herdr's stock `main` layout, the example
-wires these two settings together. From this repository, with Herdr
+For a fresh setup on Herdr Desktop 0.1.20, the example wires these
+settings into the stock `main` layout. From this repository, with Herdr
 running:
 
 ```sh
@@ -38,6 +40,10 @@ herdr-app check "$app_home/mods/herdr-file-jump" &&
 cp examples/main-file-jump.json "$app_home/layouts/" &&
 herdr-app do layout.switch --name main-file-jump
 ```
+
+If you already use a personal layout from an older release, it will not
+pick up the new look automatically. To keep the new Herdr look, clone the
+current stock `main` under a new name and wire the mod into the clone.
 
 ## Use
 
